@@ -162,9 +162,9 @@ GO
  
 -- Actualisation de la table Opportunity
  
-select * into #Opportunity from openquery([ERP.EUDONET.COM],
+select *, CAST(NULL AS VARCHAR(MAX)) as notes into #Opportunity from openquery([ERP.EUDONET.COM],
 'SELECT evtid,replace(pm.pm01,'','','' '') as pm01, us.username, grp.groupname,  cast(evt39 as date) as date, cast(evt95 as date) as dtc, t.lang_00 as t, v.lang_01 as v,tp.lang_01 as tp, grp.GroupCountry,
-s.lang_01 as s, sl.lang_01 as sl, st.lang_01 as st, vl.lang_01 as vl, fc.lang_01 as fc, mt.lang_01 as mt,evt27,evt69,evt30,cast(getdate() as date) as exp, pm.pmid as pmid, us.Userid as icid, cast(evt94 as varchar(max)) as notes
+s.lang_01 as s, sl.lang_01 as sl, st.lang_01 as st, vl.lang_01 as vl, fc.lang_01 as fc, mt.lang_01 as mt,evt27,evt69,evt30,cast(getdate() as date) as exp, pm.pmid as pmid, us.Userid as icid
 FROM [EUDO_HOTCOM_EUDOWEB].[dbo].[event] e
 LEFT JOIN [EUDO_HOTCOM_EUDOWEB].[dbo].[PM] pm on pm.pmid = e.pmid
 LEFT JOIN [EUDO_HOTCOM_EUDOWEB].[dbo].[FILEDATA] t on t.dataid = pm.pm52
@@ -179,22 +179,22 @@ LEFT JOIN [EUDO_HOTCOM_EUDOWEB].[dbo].[FILEDATA] vl on vl.dataid = evt38
 LEFT JOIN [EUDO_HOTCOM_EUDOWEB].[dbo].[FILEDATA] fc on fc.dataid = evt58
 LEFT JOIN [EUDO_HOTCOM_EUDOWEB].[dbo].[FILEDATA] mt on mt.dataid = evt35
 WHERE  cast(evt95 as date) > ''2005-01-01'' ')
- 
-update #Opportunity 
+
+update #Opportunity
 set t = CASE
         WHEN t IN ('Cible 3','Cible 2') THEN 'MidMarket'
         WHEN t IN ('Cible 1') THEN 'Major Account'
         ELSE t
     END;
- 
+
 IF EXISTS (SELECT 1 FROM #Opportunity)
 BEGIN
- 
+
     DELETE FROM [EUDDONETKPIS].[dbo].Opportunity
     WHERE opportunity_id NOT IN (SELECT evtid FROM #Opportunity)
       AND [date] > '2005-01-01';
- 
-    -- UPDATE : ligne d'aujourd'hui existe mais les données ont changé
+
+    -- UPDATE : ligne d'aujourd'hui existe mais les données ont changé (notes ignorée)
     UPDATE c
     SET
         c.pm           = o.pm01,
@@ -216,8 +216,7 @@ BEGIN
         c.services_ca  = o.evt69,
         c.quota_ca     = o.evt30,
         c.pm_id        = o.pmid,
-        c.ic_id        = o.icid,
-        c.notes        = o.notes
+        c.ic_id        = o.icid
     FROM [EUDDONETKPIS].[dbo].[Opportunity] c
     INNER JOIN #Opportunity o ON o.evtid = c.opportunity_id
     WHERE CAST(c.date_extract AS DATE) = CAST(GETDATE() AS DATE)
@@ -242,11 +241,10 @@ BEGIN
             OR ISNULL(CAST(c.quota_ca AS VARCHAR),'')      <> ISNULL(CAST(o.evt30 AS VARCHAR),'')
             OR ISNULL(CAST(c.pm_id AS VARCHAR),'')         <> ISNULL(CAST(o.pmid AS VARCHAR),'')
             OR ISNULL(CAST(c.ic_id AS VARCHAR),'')         <> ISNULL(CAST(o.icid AS VARCHAR),'')
-            OR ISNULL(c.notes,'')                          <> ISNULL(o.notes,'')
           );
- 
-    -- INSERT : opportunité nouvelle OU modifiée sans ligne aujourd'hui
-    INSERT INTO [EUDDONETKPIS].[dbo].[Opportunity] 
+
+    -- INSERT : opportunité nouvelle OU modifiée sans ligne aujourd'hui (notes insérée à NULL, ignorée dans la comparaison)
+    INSERT INTO [EUDDONETKPIS].[dbo].[Opportunity]
     SELECT * FROM #Opportunity o
     WHERE
         NOT EXISTS (
@@ -261,7 +259,7 @@ BEGIN
             )
             OR
             EXISTS (
-                SELECT 1 
+                SELECT 1
                 FROM [EUDDONETKPIS].[dbo].[Opportunity] c
                 INNER JOIN (
                     SELECT opportunity_id, MAX(date_extract) as derniere_date
@@ -290,13 +288,12 @@ BEGIN
                         OR ISNULL(CAST(c.quota_ca AS VARCHAR),'')      <> ISNULL(CAST(o.evt30 AS VARCHAR),'')
                         OR ISNULL(CAST(c.pm_id AS VARCHAR),'')         <> ISNULL(CAST(o.pmid AS VARCHAR),'')
                         OR ISNULL(CAST(c.ic_id AS VARCHAR),'')         <> ISNULL(CAST(o.icid AS VARCHAR),'')
-                        OR ISNULL(c.notes,'')                          <> ISNULL(o.notes,'')
                       )
             )
         );
- 
+
 END;
- 
+
 DROP TABLE #Opportunity;
 GO
  
